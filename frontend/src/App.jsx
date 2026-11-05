@@ -198,19 +198,16 @@ function ChatApp() {
     }
   };
 
+  const handleOpenAnalytics = () => {
+    setIsAnalyticsOpen(true);
+    fetchAnalytics().then(setAnalyticsData).catch(() => {});
+  };
+
   const handleDeleteGap = async (gapId) => {
     try {
       await deleteAnalyticsGap(gapId);
-      setAnalyticsData((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          total_queries: Math.max(0, (prev.total_queries || 1) - 1),
-          low_confidence_count: Math.max(0, (prev.low_confidence_count || 1) - 1),
-          unanswered_count: Math.max(0, (prev.unanswered_count || 1) - 1),
-          recent_knowledge_gaps: (prev.recent_knowledge_gaps || []).filter((g) => g.id !== gapId),
-        };
-      });
+      const fresh = await fetchAnalytics();
+      setAnalyticsData(fresh);
     } catch (err) {
       alert(`Failed to delete gap report: ${err.message}`);
     }
@@ -219,12 +216,8 @@ function ChatApp() {
   const handleClearAllGaps = async () => {
     try {
       await clearAllAnalytics();
-      setAnalyticsData((prev) => ({
-        ...prev,
-        low_confidence_count: 0,
-        unanswered_count: 0,
-        recent_knowledge_gaps: [],
-      }));
+      const fresh = await fetchAnalytics();
+      setAnalyticsData(fresh);
     } catch (err) {
       alert(`Failed to clear gap reports: ${err.message}`);
     }
@@ -241,7 +234,7 @@ function ChatApp() {
       <Navbar
         systemHealth={systemHealth}
         analyticsData={analyticsData}
-        onOpenAnalytics={() => setIsAnalyticsOpen(true)}
+        onOpenAnalytics={handleOpenAnalytics}
         onSeedData={handleSeedData}
         isSeeding={isSeeding}
         documentCount={documents.length}

@@ -29,7 +29,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, Field, EmailStr
 from sqlalchemy.orm import Session
-from sqlalchemy import func, desc
+from sqlalchemy import func, desc, or_
 
 from config import settings
 from database import init_db, get_db, Document, Chunk, ChatSession, ChatMessage, QueryAnalytics, User
@@ -558,7 +558,12 @@ def get_analytics(
     ).scalar() or 0.0
 
     gaps = (
-        base_q.filter(QueryAnalytics.confidence_score < settings.CONFIDENCE_THRESHOLD)
+        base_q.filter(
+            or_(
+                QueryAnalytics.confidence_score < settings.CONFIDENCE_THRESHOLD,
+                QueryAnalytics.is_unanswered == True,
+            )
+        )
         .order_by(desc(QueryAnalytics.created_at))
         .limit(25)
         .all()
@@ -570,7 +575,7 @@ def get_analytics(
             "confidence_score": round(g.confidence_score, 4),
             "is_unanswered": g.is_unanswered,
             "query_type": g.query_type or "unknown",
-            "created_at": g.created_at.isoformat(),
+            "created_at": g.created_at.isoformat() if g.created_at else "",
         }
         for g in gaps
     ]
@@ -609,8 +614,14 @@ def clear_all_analytics(
     """Clears all knowledge gap analytics reports for the authenticated user."""
     deleted_count = (
         db.query(QueryAnalytics)
-        .filter(QueryAnalytics.user_id == current_user.id)
-        .delete()
+        .filter(
+            QueryAnalytics.user_id == current_user.id,
+            or_(
+                QueryAnalytics.confidence_score < settings.CONFIDENCE_THRESHOLD,
+                QueryAnalytics.is_unanswered == True,
+            ),
+        )
+        .delete(synchronize_session=False)
     )
     db.commit()
     return {"status": "success", "deleted_count": deleted_count, "message": "All analytics reports cleared."}

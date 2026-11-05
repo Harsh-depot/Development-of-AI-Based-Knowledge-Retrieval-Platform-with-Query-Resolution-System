@@ -30,6 +30,7 @@ class IngestionEngine:
         self.vector_dim = 384  # bge-small-en-v1.5 vector dimensionality
         self.collection_name = settings.QDRANT_COLLECTION_NAME
 
+        self._is_cloud = False
         # Initialize Qdrant Client (Cloud if URL provided, else persistent local disk)
         if settings.QDRANT_URL and settings.QDRANT_URL.strip():
             logger.info(f"Connecting to remote Qdrant Cloud at {settings.QDRANT_URL}")
@@ -37,6 +38,7 @@ class IngestionEngine:
                 url=settings.QDRANT_URL,
                 api_key=settings.QDRANT_API_KEY if settings.QDRANT_API_KEY else None,
             )
+            self._is_cloud = True
         else:
             logger.info(f"Using local persistent Qdrant at {settings.LOCAL_QDRANT_PATH}")
             os.makedirs(settings.LOCAL_QDRANT_PATH, exist_ok=True)
@@ -64,20 +66,21 @@ class IngestionEngine:
                     collection_name=self.collection_name,
                     vectors_config=VectorParams(size=self.vector_dim, distance=Distance.COSINE),
                 )
-            # Create payload indexes for fast filtering and deletion
-            try:
-                from qdrant_client.models import PayloadSchemaType
-                for field_name in ["user_id", "document_id", "domain_category", "filename"]:
-                    try:
-                        self.qdrant_client.create_payload_index(
-                            collection_name=self.collection_name,
-                            field_name=field_name,
-                            field_schema=PayloadSchemaType.KEYWORD,
-                        )
-                    except Exception:
-                        pass
-            except Exception:
-                pass
+            # Create payload indexes for fast filtering and deletion (Cloud Qdrant only)
+            if self._is_cloud:
+                try:
+                    from qdrant_client.models import PayloadSchemaType
+                    for field_name in ["user_id", "document_id", "domain_category", "filename"]:
+                        try:
+                            self.qdrant_client.create_payload_index(
+                                collection_name=self.collection_name,
+                                field_name=field_name,
+                                field_schema=PayloadSchemaType.KEYWORD,
+                            )
+                        except Exception:
+                            pass
+                except Exception:
+                    pass
         except Exception as e:
             logger.error(f"Error connecting to Qdrant Cloud ({e}). Falling back to local persistent Qdrant storage.")
             try:

@@ -373,21 +373,9 @@ def retrieval_rerank_node(state: AgentState) -> Dict[str, Any]:
     )
 
     # Step C: Log Knowledge Gap if all chunks < 0.40
+    # Note: Scoped persistence to query_analytics with user_id is handled in main.py
     if is_knowledge_gap:
         logger.info(f"Knowledge Gap Detected for query: '{query}' (Confidence: {best_confidence})")
-        try:
-            db: Session = SessionLocal()
-            gap_entry = QueryAnalytics(
-                query_text=query,
-                confidence_score=best_confidence,
-                is_unanswered=True,
-                query_type=state.get("query_type", "factual"),
-            )
-            db.add(gap_entry)
-            db.commit()
-            db.close()
-        except Exception as e:
-            logger.error(f"Failed to log knowledge gap to DB: {e}")
 
     return {
         "retrieved_chunks": candidates,
