@@ -1,3 +1,5 @@
+
+
 # AI-Powered Intelligent Query Resolution System
 ### Infosys Internship Project • Complete Milestone 1–4 Enterprise Implementation
 **Lead Engineer:** Harshvardhan Raj | **Total Budget:** Exactly $0.00 (Zero paid APIs, no credit card required)
@@ -277,3 +279,8 @@ python -m pytest tests -o pythonpath=. -v
 | **Milestone 2** | Query Understanding Agent, Retrieval Agent, Response Generation Agent, LangGraph flow | ✅ Completed & Verified |
 | **Milestone 3** | Clarification Agent, Conversation Memory Agent, Web Speech API Voice I/O, Transparency Panel | ✅ Completed & Verified |
 | **Milestone 4** | Knowledge Gap Analytics, report deletion, low-confidence logging (<0.40), automated unit tests, cloud deployment | ✅ Completed & Verified |
+## 🎥 Project Demonstration
+
+
+https://github.com/user-attachments/assets/5301cc6d-8116-4b21-a7d3-5493535c8297
+
