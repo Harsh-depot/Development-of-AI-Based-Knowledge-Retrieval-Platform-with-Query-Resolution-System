@@ -1,5 +1,3 @@
-
-
 # AI-Powered Intelligent Query Resolution System
 ### Infosys Internship Project • Complete Milestone 1–4 Enterprise Implementation
 **Lead Engineer:** Harshvardhan Raj | **Total Budget:** Exactly $0.00 (Zero paid APIs, no credit card required)
@@ -57,7 +55,7 @@ This project delivers a **production-grade, domain-agnostic, voice-and-text conv
          +-------------+--------------+                                          v
                        |                                           +----------------------------+
                        +------------------------------------------>| Local FlashRank Cross-Enc. |
-                                                                   |  (MiniLM-L-6, Sigmoid Cfg) |
+                                                                   | (TinyBERT-L2, Sigmoid Cfg) |
                                                                    +-------------+--------------+
                                                                                  |
                                                                                  v
@@ -85,11 +83,11 @@ The system implements a refined, minimalistic tech aesthetic built with Tailwind
 | :--- | :--- | :--- | :--- |
 | **Vector Database** | Qdrant Cloud Free Tier / Local Disk | **$0.00** | 1GB managed vector cluster, zero credit card required |
 | **Embeddings** | FastEmbed (`BAAI/bge-small-en-v1.5`) | **$0.00** | 384-dimensional dense vectors generated locally on CPU |
-| **Cross-Encoder Reranker** | FlashRank (`ms-marco-MiniLM-L-6-v2`) | **$0.00** | Stage-2 precision cross-encoder reranking on CPU |
-| **Multi-Agent Orchestration** | LangGraph + Groq Cloud Free Tier | **$0.00** | `llama-3.1-8b-instant` & `llama-3.3-70b-versatile` |
-| **LLM Fallback** | Google AI Studio | **$0.00** | `gemini-2.5-flash` free tier |
+| **Cross-Encoder Reranker** | FlashRank (`ms-marco-TinyBERT-L-2-v2`) | **$0.00** | Stage-2 precision cross-encoder reranking on CPU (20MB RAM) |
+| **Multi-Agent Orchestration** | LangGraph + Groq Cloud Free Tier | **$0.00** | `qwen/qwen3.8-27b` |
+| **LLM Fallback** | Google AI Studio | **$0.00** | `gemini-2.0-flash` free tier |
 | **Voice Input & TTS** | Browser Web Speech API | **$0.00** | Native `SpeechRecognition` and `speechSynthesis` |
-| **Relational & Analytics** | Supabase / Neon / SQLite | **$0.00** | PostgreSQL document metadata & `query_analytics` |
+| **Relational & Analytics** | Supabase (RLS) / Neon / SQLite | **$0.00** | PostgreSQL user/document metadata & `query_analytics` |
 | **Cloud Hosting** | Vercel (Frontend) + Render (Backend) | **$0.00** | Fully automated GitHub CI/CD deployments |
 
 ---
@@ -98,17 +96,17 @@ The system implements a refined, minimalistic tech aesthetic built with Tailwind
 
 The query engine coordinates 5 specialized agents structured as a cyclic directed state machine:
 
-1. **Conversation Memory Agent** (`llama-3.1-8b-instant`, temp 0.0):
-   Resolves conversational pronouns (*"How much does it cost?"*, *"What about that?"*) into self-contained standalone search queries using session history.
-2. **Query Understanding Agent** (`llama-3.1-8b-instant`, temp 0.0):
+1. **Conversation Memory Agent** (`qwen/qwen3.8-27b`, temp 0.0):
+   Resolves conversational pronouns (*"How much does it cost?"*, *"What about that?"*) and user/document references into self-contained standalone search queries using session history and active documents.
+2. **Query Understanding Agent** (`qwen/qwen3.8-27b`, temp 0.0):
    Classifies query intent into `factual`, `procedural`, `comparative`, or `ambiguous`.
-3. **Clarification Agent** (`llama-3.3-70b-versatile`, temp 0.3):
+3. **Clarification Agent** (`qwen/qwen3.8-27b`, temp 0.3):
    If `is_ambiguous == True`, routes immediately to this agent to prompt the user with clarifying options instead of executing speculative vector searches.
 4. **Retrieval & Reranking Agent**:
-   Retrieves Top-15 candidate chunks from Qdrant, applies FlashRank cross-encoder reranking (`ms-marco-MiniLM-L-6-v2`), and computes calibrated Sigmoid confidence scores:
+   Retrieves Top-15 candidate chunks from Qdrant (strictly scoped to the authenticated user's active documents), applies FlashRank cross-encoder reranking (`ms-marco-TinyBERT-L-2-v2`), and computes calibrated Sigmoid confidence scores:
    $$C = \frac{1}{1 + e^{-z}}$$
    Chunks below the $0.40$ confidence threshold are filtered out. If all chunks fall below $0.40$, a **Knowledge Gap** is automatically detected and logged to `query_analytics`.
-5. **Response Generation Agent** (`llama-3.3-70b-versatile`, temp 0.1):
+5. **Response Generation Agent** (`qwen/qwen3.8-27b`, temp 0.1):
    Synthesizes grounded responses strictly using verified chunks, appending inline citations formatted as `[DocumentName, p.X, Chunk#Y]`.
 
 ---
@@ -151,6 +149,9 @@ The query engine coordinates 5 specialized agents structured as a cyclic directe
 | :--- | :--- | :--- |
 | `GET` | `/` | System status, version, and budget verification |
 | `GET` | `/api/health` | Comprehensive health check (DB, Qdrant, FastEmbed, FlashRank, Groq) |
+| `POST` | `/api/register` | Register a new user account and issue a JWT token |
+| `POST` | `/api/login` | Authenticate user credentials and return a JWT token |
+| `GET` | `/api/me` | Retrieve current authenticated user profile |
 | `POST` | `/api/upload` | Ingest multi-format documents (PDF, DOCX, TXT, CSV) |
 | `GET` | `/api/documents` | List all indexed documents with chunk counts |
 | `DELETE` | `/api/documents/{id}` | Delete a document and its indexed vectors (failsafe Point ID deletion) |
@@ -231,7 +232,8 @@ python -m pytest tests -o pythonpath=. -v
 │   ├── .env.example              # Free-tier environment template
 │   ├── requirements.txt          # Python dependencies
 │   ├── config.py                 # Configuration & model defaults
-│   ├── database.py               # SQLAlchemy schema (documents, chunks, sessions, analytics)
+│   ├── database.py               # SQLAlchemy schema & Supabase RLS migrations
+│   ├── security.py               # JWT authentication & bcrypt password hashing
 │   ├── ingestion.py              # Multi-format parsers (PDF, DOCX, TXT, CSV) & FastEmbed
 │   ├── reranker.py               # FlashRank cross-encoder & Sigmoid confidence scoring
 │   ├── agents.py                 # 5 LangGraph agent nodes & compiled StateGraph
@@ -260,12 +262,16 @@ python -m pytest tests -o pythonpath=. -v
 │       ├── utils/
 │       │   ├── speech.js         # Hardened Web Speech API engine
 │       │   └── api.js            # REST API client
-│       └── components/
-│           ├── Navbar.jsx        # Top brand, status pills, action buttons
-│           ├── Sidebar.jsx       # Document uploader, domain tabs, doc list
-│           ├── ChatInterface.jsx # Chat feed, pipeline dropdown, voice mic, dynamic prompts
-│           ├── TransparencyPanel.jsx # Source chunks, confidence gauge, citations
-│           └── AnalyticsModal.jsx    # Knowledge gap dashboard & report deletion
+│       ├── components/
+│       │   ├── auth/             # Login & Register views
+│       │   ├── Navbar.jsx        # Top brand, status pills, action buttons
+│       │   ├── Sidebar.jsx       # Document uploader, domain tabs, doc list
+│       │   ├── ChatInterface.jsx # Chat feed, pipeline dropdown, voice mic, dynamic prompts
+│       │   ├── TransparencyPanel.jsx # Source chunks, confidence gauge, citations
+│       │   └── AnalyticsModal.jsx    # Knowledge gap dashboard & report deletion
+│       └── contexts/AuthContext.jsx  # JWT auth session provider
+├── Python_Practice_Programs.ipynb # 12 Python practice programs (Colab verified)
+├── SQL_Practice.sql              # 12 SQL practice queries (SELECT, JOIN, CTE, Window)
 └── README.md
 ```
 
@@ -279,8 +285,10 @@ python -m pytest tests -o pythonpath=. -v
 | **Milestone 2** | Query Understanding Agent, Retrieval Agent, Response Generation Agent, LangGraph flow | ✅ Completed & Verified |
 | **Milestone 3** | Clarification Agent, Conversation Memory Agent, Web Speech API Voice I/O, Transparency Panel | ✅ Completed & Verified |
 | **Milestone 4** | Knowledge Gap Analytics, report deletion, low-confidence logging (<0.40), automated unit tests, cloud deployment | ✅ Completed & Verified |
-## 🎥 Project Demonstration
 
+---
+
+## 🎥 Project Demonstration
 
 https://github.com/user-attachments/assets/5301cc6d-8116-4b21-a7d3-5493535c8297
 
